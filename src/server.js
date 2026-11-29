@@ -23,6 +23,25 @@ async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error("Anylist MCP Server running on stdio");
+
+  // Exit when the MCP client goes away (stdin closes) or asks us to stop, so
+  // the server never lingers with an open AnyList session after its client
+  // has crashed or been killed.
+  let shuttingDown = false;
+  const shutdown = async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    try {
+      await anylistClient.disconnect();
+    } catch {
+      // Exiting anyway; the error is already logged by disconnect().
+    }
+    process.exit(0);
+  };
+  process.stdin.on("end", shutdown);
+  process.stdin.on("close", shutdown);
+  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", shutdown);
 }
 
 main().catch((error) => {

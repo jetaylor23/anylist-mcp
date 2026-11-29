@@ -6,6 +6,17 @@ Two deployment modes:
 - **Local (stdio)** — runs on your machine alongside Claude Desktop or Claude Code. Fastest setup, no server required.
 - **HTTP server** — runs in Docker behind a Cloudflare Tunnel. Required for Claude Web, Claude Mobile, or home assistant and useful for sharing access across devices or users.
 
+## Be gentle with your AnyList account
+
+Every read from AnyList downloads your **entire account**: all lists, recipes and meal plans. If an account downloads too often, AnyList temporarily disables syncing for it, including in the official AnyList apps on your phone, and emails you about it. A restriction lasts about an hour, and more downloads can start another one.
+
+To stay well under that limit, the server keeps one downloaded copy of your account and reuses it:
+- It downloads again only when that copy is older than `ANYLIST_CACHE_SECONDS` (default 600, ten minutes), or after the server changes something.
+- It doesn't listen for live changes, because each change notification would trigger another full download.
+- It shuts down when its MCP client disconnects.
+
+Even so, avoid scripts or agents that sign in over and over, for example by starting a new server per request. Each sign-in costs a download.
+
 ## Tools Overview
 
 The MCP server provides **5 domain-grouped tools** rather than 18+ individual ones:

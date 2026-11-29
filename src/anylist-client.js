@@ -1,6 +1,22 @@
 import AnyList from '../anylist-js/lib/index.js';
 import { normalizeRecipe } from './recipe-normalizer.js';
 
+// Every read of lists, recipes or meal plans comes from one endpoint that
+// downloads the WHOLE account. AnyList temporarily disables syncing (for the
+// official apps too) on accounts that download too often, so the server keeps
+// one downloaded copy and reuses it for this many seconds, or until a write.
+const DEFAULT_CACHE_SECONDS = 600;
+
+// Methods that change account data. After any of them runs, the next read
+// downloads a fresh copy instead of serving the cached one.
+const WRITE_METHODS = [
+  'addItem', 'deleteItem', 'removeItem', 'uncheckItem', 'setItemStore',
+  'createStore', 'deleteStore',
+  'importRecipeFromUrl', 'createRecipe', 'updateRecipe', 'deleteRecipe',
+  'createMealPlanEvent', 'deleteMealPlanEvent',
+  'createRecipeCollection', 'deleteRecipeCollection',
+];
+
 class AnyListClient {
   /**
    * @param {{ username?: string, password?: string, defaultListName?: string }} [credentials]
@@ -13,6 +29,42 @@ class AnyListClient {
     this._username = username || null;
     this._password = password || null;
     this.defaultListName = defaultListName || null;
+
+    const seconds = Number(process.env.ANYLIST_CACHE_SECONDS);
+    this.cacheMs = (Number.isFinite(seconds) && seconds >= 0 ? seconds : DEFAULT_CACHE_SECONDS) * 1000;
+    this._fetchedAt = 0;
+    this._stale = false;
+
+    for (const name of WRITE_METHODS) {
+      const write = this[name];
+      this[name] = async (...args) => {
+        try {
+          return await write.apply(this, args);
+        } finally {
+          this._stale = true;
+        }
+      };
+    }
+  }
+
+  /**
+   * Download the account again only if the cached copy is older than the
+   * cache window or a write happened since. Called at the start of every tool
+   * call (via connect), so a burst of reads costs one download, not one each.
+   */
+  async _refreshIfStale() {
+    if (!this.client) return;
+    if (!this._stale && Date.now() - this._fetchedAt < this.cacheMs) return;
+
+    console.error('Refreshing AnyList data');
+    await this.client.getLists(); // one download; also resets recipe/meal-plan caches
+    this._fetchedAt = Date.now();
+    this._stale = false;
+
+    // getLists() rebuilds the list objects, so re-select the target list.
+    if (this.targetList) {
+      this.targetList = this.client.getListByName(this.targetList.name) || null;
+    }
   }
 
   async connect(listName = null) {
@@ -31,6 +83,8 @@ class AnyListClient {
       console.error(error.message);
       throw error;
     }
+
+    await this._refreshIfStale();
 
     // If already connected to the same list, skip reconnection
     if (this.client && this.targetList && this.targetList.name === targetListName) {
@@ -93,13 +147,16 @@ class AnyListClient {
       password: password
     });
 
-    // Authenticate
+    // Authenticate. No websocket: its change notifications make the client
+    // re-download the whole account every time anyone edits a list.
     console.error(`Connecting to AnyList as ${username}...`);
-    await client.login();
+    await client.login(false);
     console.error('Successfully authenticated with AnyList');
 
     await client.getLists();
     this.client = client;
+    this._fetchedAt = Date.now();
+    this._stale = false;
   }
 
   getAvailableListNames() {
@@ -407,9 +464,9 @@ class AnyListClient {
       throw new Error('Not connected. Call connect() first.');
     }
     try {
-      // User-facing read — force a real fetch so changes made outside this
-      // server process (the AnyList app, another session) are reflected.
-      const recipes = await this.client.getRecipes(true);
+      // Served from the cached download; connect() refreshes it when it is
+      // older than the cache window, so app-side changes still show up.
+      const recipes = await this.client.getRecipes();
       let results = recipes.map(r => ({
         identifier: r.identifier,
         name: r.name,
@@ -438,8 +495,8 @@ class AnyListClient {
       throw new Error('Not connected. Call connect() first.');
     }
     try {
-      // User-facing read — force a real fetch, same reasoning as getRecipes().
-      const recipes = await this.client.getRecipes(true);
+      // Served from the cached download, same as getRecipes().
+      const recipes = await this.client.getRecipes();
       const recipe = recipes.find(r => r.name && r.name.toLowerCase() === recipeName.toLowerCase());
       if (!recipe) {
         throw new Error(`Recipe "${recipeName}" not found`);
@@ -685,8 +742,8 @@ class AnyListClient {
       throw new Error('Not connected. Call connect() first.');
     }
     try {
-      // User-facing read — force a real fetch, same reasoning as getRecipes().
-      const events = await this.client.getMealPlanningCalendarEvents(true);
+      // Served from the cached download, same as getRecipes().
+      const events = await this.client.getMealPlanningCalendarEvents();
       return events.map(e => ({
         identifier: e.identifier,
         date: e.date instanceof Date ? e.date.toISOString().slice(0, 10) : String(e.date),
@@ -707,8 +764,8 @@ class AnyListClient {
       throw new Error('Not connected. Call connect() first.');
     }
     try {
-      // User-facing read — force a real fetch, same reasoning as getRecipes().
-      await this.client.getMealPlanningCalendarEvents(true);
+      // Served from the cached download, same as getRecipes().
+      await this.client.getMealPlanningCalendarEvents();
       return (this.client.mealPlanningCalendarEventLabels || []).map(l => ({
         identifier: l.identifier,
         name: l.name,
@@ -803,13 +860,9 @@ class AnyListClient {
       throw new Error('Not connected. Call connect() first.');
     }
     try {
-      // User-facing read — force a real fetch. Both getRecipeCollections()
-      // and getRecipes() draw from the same data/user-data/get response, so
-      // invalidate the recipe cache rather than force-fetching it a second
-      // time: it re-derives from the blob this call just fetched, for free,
-      // instead of a stale array left over from an earlier, unrelated call.
-      const collections = await this.client.getRecipeCollections(true);
-      this.client.recipes = null;
+      // Served from the cached download, same as getRecipes(). Both derive
+      // from that one response, so collections and recipes stay consistent.
+      const collections = await this.client.getRecipeCollections();
       const recipes = await this.client.getRecipes();
       return collections.map(c => ({
         identifier: c.identifier,
