@@ -14,6 +14,7 @@ To stay well under that limit, the server keeps one downloaded copy of your acco
 - It downloads again only when that copy is older than `ANYLIST_CACHE_SECONDS` (default 600, ten minutes), or after the server changes something.
 - It doesn't listen for live changes, because each change notification would trigger another full download.
 - It shuts down when its MCP client disconnects.
+- If AnyList answers with "429 Too Many Requests", it makes no requests at all for the next hour and returns an error instead. The cooldown is saved in `~/.anylist_cooldown.json` (keyed by a hash of your email), so a restarted server waits it out too.
 
 Even so, avoid scripts or agents that sign in over and over, for example by starting a new server per request. Each sign-in costs a download.
 
