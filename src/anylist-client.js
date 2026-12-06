@@ -553,6 +553,8 @@ class AnyListClient {
           rating: decoded.recipe.rating || null,
           ingredients: decoded.recipe.ingredients || [],
           preparationSteps: decoded.recipe.preparationSteps || [],
+          photoUrls: decoded.recipe.photoUrls || [],
+          photoIds: decoded.recipe.photoIds || [],
         });
         recipe.isNewRecipeFromWebImport = true;
         recipe.creationTimestamp = Date.now() / 1000;
