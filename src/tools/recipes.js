@@ -156,6 +156,7 @@ export function register(server, getClient) {
           importText += `- ${result.ingredientCount} ingredients, ${result.stepCount} steps\n`;
           if (result.source) importText += `- Source: ${result.source}\n`;
           if (result.sourceUrl) importText += `- URL: ${result.sourceUrl}\n`;
+          if (result.hasPhoto !== undefined) importText += `- Photo: ${result.hasPhoto ? 'added' : 'none found'}\n`;
           if (result.method) importText += `- Method: ${result.method}\n`;
           return textResponse(importText);
         }

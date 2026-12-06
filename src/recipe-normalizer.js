@@ -24,6 +24,17 @@ export async function normalizeRecipe(input) {
 
 // ===== URL Parsing =====
 
+/**
+ * Find a recipe page's main photo: the JSON-LD Recipe image, else og:image.
+ * @param {string} url - recipe page URL
+ * @returns {Promise<string|null>} absolute http(s) image URL, or null if none
+ */
+export async function findRecipePhotoUrl(url) {
+  const html = await fetchHtml(url);
+  const jsonLd = extractJsonLd(html);
+  return (jsonLd && extractSchemaImage(jsonLd.image, url)) || extractOgImage(html, url);
+}
+
 async function fetchHtml(url) {
   return new Promise((resolve, reject) => {
     const client = url.startsWith('https') ? https : http;
@@ -125,7 +136,31 @@ function parseSchemaRecipe(schema, sourceUrl) {
     prepTime: parseDuration(schema.prepTime) || null,
     cookTime: parseDuration(schema.cookTime) || null,
     servings: parseServings(schema.recipeYield) || null,
+    photoUrl: extractSchemaImage(schema.image, sourceUrl),
   };
+}
+
+// schema.org image: a URL, an ImageObject, or an array of either.
+function extractSchemaImage(image, baseUrl) {
+  const first = Array.isArray(image) ? image[0] : image;
+  const candidate = typeof first === 'string' ? first : first && first.url;
+  return toHttpUrl(candidate, baseUrl);
+}
+
+function extractOgImage(html, baseUrl) {
+  const match = html.match(/<meta[^>]+property\s*=\s*["']og:image["'][^>]*content\s*=\s*["']([^"']+)["']/i)
+    || html.match(/<meta[^>]+content\s*=\s*["']([^"']+)["'][^>]*property\s*=\s*["']og:image["']/i);
+  return toHttpUrl(match && match[1].replace(/&amp;/g, '&'), baseUrl);
+}
+
+function toHttpUrl(candidate, baseUrl) {
+  if (!candidate || typeof candidate !== 'string') return null;
+  try {
+    const resolved = new URL(candidate.trim(), baseUrl);
+    return resolved.protocol === 'http:' || resolved.protocol === 'https:' ? resolved.href : null;
+  } catch {
+    return null;
+  }
 }
 
 function parseSchemaIngredients(recipeIngredient) {
@@ -195,6 +230,7 @@ function parseHeuristicHtml(html, sourceUrl) {
     prepTime: null,
     cookTime: null,
     servings: null,
+    photoUrl: extractOgImage(html, sourceUrl),
   };
 }
 

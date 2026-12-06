@@ -127,7 +127,9 @@ Manage AnyList recipes, including URL import and text parsing.
 // Delete a recipe
 { "name": "recipes", "arguments": { "action": "delete", "name": "Simple Pasta" } }
 
-// Import a recipe from a website URL
+// Import a recipe from a website URL. The page's main photo (its schema.org
+// Recipe image, else og:image) is stored in AnyList and shown on the recipe;
+// the result says "Photo: added" or "Photo: none found".
 { "name": "recipes", "arguments": { "action": "import_url", "url": "https://..." } }
 
 // Parse and preview a recipe without saving (set save=true to also save)

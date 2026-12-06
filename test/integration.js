@@ -551,6 +551,30 @@ try {
     return text;
   });
 
+  // Recipes: import_url stores the page's photo. The import is renamed to a
+  // test name straight away so cleanup can't delete a real recipe.
+  const importUrl = 'https://www.loveandlemons.com/lentil-soup/';
+  const importedRecipe = `🧪 Imported ${Date.now()}`;
+  let importedName = null;
+  await test(`recipes → import_url adds the page's photo`, async () => {
+    const r = await client.callTool({ name: 'recipes', arguments: { action: 'import_url', url: importUrl } });
+    const text = r.content[0].text;
+    if (r.isError) throw new Error(text);
+    importedName = text.match(/Imported recipe "(.+)"/)?.[1];
+    if (!importedName) throw new Error(text);
+    if (!text.includes('Photo: added')) throw new Error(text);
+    return text.split('\n').slice(0, 4).join(' | ');
+  });
+
+  await test(`recipes → cleanup import_url`, async () => {
+    if (!importedName) return '(nothing imported)';
+    const renamed = await client.callTool({ name: 'recipes', arguments: { action: 'update', name: importedName, new_name: importedRecipe } });
+    const name = renamed.isError ? importedName : importedRecipe;
+    const r = await client.callTool({ name: 'recipes', arguments: { action: 'delete', name } });
+    if (r.isError) throw new Error(r.content[0].text);
+    return r.content[0].text;
+  });
+
   // Meal plan: list_labels
   await test('meal_plan → list_labels', async () => {
     const r = await client.callTool({ name: 'meal_plan', arguments: { action: 'list_labels' } });

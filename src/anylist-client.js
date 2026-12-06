@@ -1,5 +1,5 @@
 import AnyList from '../anylist-js/lib/index.js';
-import { normalizeRecipe } from './recipe-normalizer.js';
+import { normalizeRecipe, findRecipePhotoUrl } from './recipe-normalizer.js';
 
 // Every read of lists, recipes or meal plans comes from one endpoint that
 // downloads the WHOLE account. AnyList temporarily disables syncing (for the
@@ -540,7 +540,11 @@ class AnyListClient {
       const decoded = this.client.protobuf.PBRecipeWebImportResponse.decode(result.body);
 
       if (decoded.statusCode === 0 && decoded.recipe) {
-        // Native import succeeded
+        // Native import succeeded. AnyList shows only photos stored on its
+        // servers (photoIds), so store the recipe's image before saving.
+        const photoIds = decoded.recipe.photoIds?.length
+          ? decoded.recipe.photoIds
+          : await this._uploadRecipePhoto(decoded.recipe.photoUrls?.[0] || await this._findPhotoUrl(url));
         const recipe = await this.client.createRecipe({
           name: decoded.recipe.name,
           note: decoded.recipe.note || null,
@@ -554,7 +558,7 @@ class AnyListClient {
           ingredients: decoded.recipe.ingredients || [],
           preparationSteps: decoded.recipe.preparationSteps || [],
           photoUrls: decoded.recipe.photoUrls || [],
-          photoIds: decoded.recipe.photoIds || [],
+          photoIds,
         });
         recipe.isNewRecipeFromWebImport = true;
         recipe.creationTimestamp = Date.now() / 1000;
@@ -570,6 +574,7 @@ class AnyListClient {
           sourceUrl: decoded.recipe.sourceUrl || url,
           isPremiumUser: decoded.isPremiumUser,
           freeImportsRemaining: decoded.freeRecipeImportsRemainingCount,
+          hasPhoto: recipe.photoIds.length > 0,
           method: 'native',
         };
       }
@@ -582,6 +587,7 @@ class AnyListClient {
     console.error(`Native import failed (${nativeError}), trying normalizer fallback...`);
     try {
       const normalized = await normalizeRecipe({ url });
+      const photoIds = await this._uploadRecipePhoto(normalized.photoUrl);
       const created = await this.createRecipe({
         name: normalized.name,
         ingredients: normalized.ingredients,
@@ -592,6 +598,7 @@ class AnyListClient {
         prepTime: normalized.prepTime,
         cookTime: normalized.cookTime,
         servings: normalized.servings,
+        photoIds,
       });
       console.error(`Imported recipe from URL (normalizer fallback): ${created.name}`);
 
@@ -602,6 +609,7 @@ class AnyListClient {
         stepCount: normalized.preparationSteps.length,
         source: normalized.sourceName || null,
         sourceUrl: normalized.sourceUrl || url,
+        hasPhoto: photoIds.length > 0,
         method: 'normalizer',
       };
     } catch (fallbackError) {
@@ -609,7 +617,30 @@ class AnyListClient {
     }
   }
 
-  async createRecipe({ name, ingredients = [], preparationSteps = [], note = null, sourceName = null, sourceUrl = null, prepTime = null, cookTime = null, servings = null }) {
+  async _findPhotoUrl(url) {
+    try {
+      return await findRecipePhotoUrl(url);
+    } catch (error) {
+      console.error(`No photo found for ${url}: ${error.message}`);
+      return null;
+    }
+  }
+
+  /**
+   * Have AnyList store the image at photoUrl. Returns the new photoIds, or []
+   * when there is no image or the upload fails, so the import still goes ahead.
+   */
+  async _uploadRecipePhoto(photoUrl) {
+    if (!photoUrl) return [];
+    try {
+      return [await this.client.uploadPhotoFromUrl(photoUrl)];
+    } catch (error) {
+      console.error(`Photo upload failed for ${photoUrl}: ${error.message}`);
+      return [];
+    }
+  }
+
+  async createRecipe({ name, ingredients = [], preparationSteps = [], note = null, sourceName = null, sourceUrl = null, prepTime = null, cookTime = null, servings = null, photoIds = [] }) {
     if (!this.client) {
       throw new Error('Not connected. Call connect() first.');
     }
@@ -623,6 +654,7 @@ class AnyListClient {
       if (cookTime) recipeObj.cookTime = cookTime;
       if (servings) recipeObj.servings = servings;
       if (preparationSteps.length > 0) recipeObj.preparationSteps = preparationSteps;
+      if (photoIds.length > 0) recipeObj.photoIds = photoIds;
       if (ingredients.length > 0) {
         recipeObj.ingredients = ingredients.map(i => ({
           rawIngredient: typeof i === 'string' ? i : i.rawIngredient || `${i.quantity || ''} ${i.name || ''}`.trim(),
