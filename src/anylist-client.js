@@ -1,5 +1,5 @@
 import AnyList from '../anylist-js/lib/index.js';
-import { normalizeRecipe, findRecipePhotoUrl } from './recipe-normalizer.js';
+import { normalizeRecipe, findRecipePhotoUrl, durationToSeconds } from './recipe-normalizer.js';
 
 // Every read of lists, recipes or meal plans comes from one endpoint that
 // downloads the WHOLE account. AnyList temporarily disables syncing (for the
@@ -595,8 +595,8 @@ class AnyListClient {
         note: normalized.note,
         sourceName: normalized.sourceName,
         sourceUrl: normalized.sourceUrl || url,
-        prepTime: normalized.prepTime,
-        cookTime: normalized.cookTime,
+        prepTime: durationToSeconds(normalized.prepTime),
+        cookTime: durationToSeconds(normalized.cookTime),
         servings: normalized.servings,
         photoIds,
       });

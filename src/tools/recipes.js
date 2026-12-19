@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { textResponse, errorResponse } from "./helpers.js";
 import { createElicitationHelpers } from "./elicitation.js";
-import { normalizeRecipe } from "../recipe-normalizer.js";
+import { normalizeRecipe, durationToSeconds } from "../recipe-normalizer.js";
 
 const toMinutes = (seconds) => Math.round(seconds / 60);
 const toSeconds = (minutes) => Math.round(minutes * 60);
@@ -189,8 +189,8 @@ export function register(server, getClient) {
               note: normalized.note,
               sourceName: normalized.sourceName,
               sourceUrl: normalized.sourceUrl,
-              prepTime: normalized.prepTime,
-              cookTime: normalized.cookTime,
+              prepTime: durationToSeconds(normalized.prepTime),
+              cookTime: durationToSeconds(normalized.cookTime),
               servings: normalized.servings,
             });
             output += `\n✅ Saved to AnyList as "${created.name}"`;

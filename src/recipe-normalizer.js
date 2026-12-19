@@ -207,6 +207,23 @@ function parseDuration(iso) {
   return total > 0 ? `${total} min` : null;
 }
 
+// AnyList stores prep and cook time as whole seconds; the normalizer keeps
+// them readable ("35 min", or whatever a recipe's text said). Returns null
+// when there is no time to read.
+export function durationToSeconds(value) {
+  if (value == null || value === '') return null;
+  const text = String(value).toLowerCase();
+  if (/^\s*\d+(\.\d+)?\s*$/.test(text)) {
+    const seconds = Math.round(parseFloat(text) * 60);
+    return seconds > 0 ? seconds : null;
+  }
+  const hours = text.match(/(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours)\b/);
+  const minutes = text.match(/(\d+)\s*(?:m|min|mins|minute|minutes)\b/);
+  if (!hours && !minutes) return null;
+  const seconds = Math.round((hours ? parseFloat(hours[1]) * 60 : 0) * 60 + (minutes ? parseInt(minutes[1], 10) * 60 : 0));
+  return seconds > 0 ? seconds : null;
+}
+
 function parseServings(recipeYield) {
   if (!recipeYield) return null;
   if (Array.isArray(recipeYield)) recipeYield = recipeYield[0];

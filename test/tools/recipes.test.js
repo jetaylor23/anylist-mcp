@@ -1,4 +1,5 @@
-import { describe, it, beforeEach } from 'node:test';
+import { describe, it, beforeEach, before, after } from 'node:test';
+import http from 'node:http';
 import assert from 'node:assert/strict';
 import { register } from '../../src/tools/recipes.js';
 import { MockAnyListClient, createMockServer } from './helpers.js';
@@ -252,6 +253,35 @@ describe('recipes tool', () => {
     it('returns error for non-existent recipe', async () => {
       const result = await handlers.recipes({ action: 'delete', name: 'Nope' });
       assert.equal(result.isError, true);
+    });
+  });
+
+  describe('normalize', () => {
+    let site;
+    let pageUrl;
+
+    before(async () => {
+      site = http.createServer((req, res) => {
+        res.setHeader('Content-Type', 'text/html');
+        res.end('<script type="application/ld+json">{"@type": "Recipe", "name": "Lentil Soup", "prepTime": "PT10M", "cookTime": "PT25M", "recipeIngredient": ["1 cup lentils"]}</script>');
+      });
+      await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
+      pageUrl = `http://127.0.0.1:${site.address().port}/soup`;
+    });
+
+    after(() => site.close());
+
+    it('saves times as seconds when save is true', async () => {
+      const result = await handlers.recipes({ action: 'normalize', url: pageUrl, save: true });
+      assert.ok(!result.isError);
+      assert.equal(client._recipes[0].prepTime, 600);
+      assert.equal(client._recipes[0].cookTime, 1500);
+    });
+
+    it('previews times without saving', async () => {
+      const result = await handlers.recipes({ action: 'normalize', url: pageUrl });
+      assert.ok(result.content[0].text.includes('Cook: 25 min'));
+      assert.equal(client._recipes.length, 0);
     });
   });
 });

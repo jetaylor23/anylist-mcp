@@ -11,7 +11,8 @@ before(async () => {
   server = http.createServer((req, res) => {
     const image = req.url === '/with-photo' ? '"image": "https://cdn.example.com/page.jpg",' : '';
     res.setHeader('Content-Type', 'text/html');
-    res.end(`<script type="application/ld+json">{"@type": "Recipe", ${image} "name": "Page Recipe", "recipeIngredient": ["1 onion"]}</script>`);
+    const times = req.url === '/with-times' ? '"prepTime": "PT10M", "cookTime": "PT1H5M",' : '';
+    res.end(`<script type="application/ld+json">{"@type": "Recipe", ${image} ${times} "name": "Page Recipe", "recipeIngredient": ["1 onion"]}</script>`);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -115,5 +116,25 @@ describe('AnyListClient.importRecipeFromUrl photos (normalizer fallback)', () =>
     assert.deepEqual(uploads, ['https://cdn.example.com/page.jpg']);
     assert.deepEqual(created[0].photoIds, ['photo-new']);
     assert.equal(result.hasPhoto, true);
+  });
+});
+
+describe('AnyListClient.importRecipeFromUrl times (normalizer fallback)', () => {
+  it('saves prep and cook time as whole seconds', async () => {
+    const { client, created } = fakeClient(null);
+
+    await client.importRecipeFromUrl(`${base}/with-times`);
+
+    assert.equal(created[0].prepTime, 600);
+    assert.equal(created[0].cookTime, 3900);
+  });
+
+  it('saves no times when the page lists none', async () => {
+    const { client, created } = fakeClient(null);
+
+    await client.importRecipeFromUrl(`${base}/no-photo`);
+
+    assert.equal(created[0].prepTime ?? null, null);
+    assert.equal(created[0].cookTime ?? null, null);
   });
 });

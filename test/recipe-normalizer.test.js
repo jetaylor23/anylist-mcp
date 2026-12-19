@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeRecipe } from '../src/recipe-normalizer.js';
+import { normalizeRecipe, durationToSeconds } from '../src/recipe-normalizer.js';
 
 describe('Recipe Normalizer', () => {
   describe('text parsing', () => {
@@ -104,5 +104,30 @@ olive oil
       assert.equal(result.preparationSteps.length, 4);
       assert.equal(result.servings, '4');
     });
+  });
+});
+
+describe('durationToSeconds', () => {
+  it('converts the normalizer\'s "N min" strings', () => {
+    assert.equal(durationToSeconds('35 min'), 2100);
+    assert.equal(durationToSeconds('65 min'), 3900);
+  });
+
+  it('reads hours and minutes written out in recipe text', () => {
+    assert.equal(durationToSeconds('1 hr 5 mins'), 3900);
+    assert.equal(durationToSeconds('2 hours'), 7200);
+    assert.equal(durationToSeconds('about 20 minutes'), 1200);
+  });
+
+  it('treats a bare number as minutes', () => {
+    assert.equal(durationToSeconds(15), 900);
+    assert.equal(durationToSeconds('15'), 900);
+  });
+
+  it('returns null for empty or unreadable input', () => {
+    assert.equal(durationToSeconds(null), null);
+    assert.equal(durationToSeconds(''), null);
+    assert.equal(durationToSeconds('overnight'), null);
+    assert.equal(durationToSeconds('0 min'), null);
   });
 });
